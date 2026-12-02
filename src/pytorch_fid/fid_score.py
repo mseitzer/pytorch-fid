@@ -34,6 +34,7 @@ limitations under the License.
 
 import os
 import pathlib
+import warnings
 from argparse import ArgumentDefaultsHelpFormatter, ArgumentParser
 
 import numpy as np
@@ -213,25 +214,56 @@ def calculate_frechet_distance(mu1, sigma1, mu2, sigma2, eps=1e-6):
 
     diff = mu1 - mu2
 
-    # Product might be almost singular
-    covmean, _ = linalg.sqrtm(sigma1.dot(sigma2), disp=False)
-    if not np.isfinite(covmean).all():
-        msg = (
-            "fid calculation produces singular product; "
-            "adding %s to diagonal of cov estimates"
-        ) % eps
-        print(msg)
-        offset = np.eye(sigma1.shape[0]) * eps
-        covmean = linalg.sqrtm((sigma1 + offset).dot(sigma2 + offset))
+    if np.allclose(sigma1, sigma1.T, rtol=1e-8, atol=1e-10) and np.allclose(
+        sigma2, sigma2.T, rtol=1e-8, atol=1e-10
+    ):
+        # Symmetric PSD covariances: eigendecomposition avoids Schur sqrtm
+        # numerical blow-ups on singular or ill-conditioned matrices.
+        s1 = 0.5 * (sigma1 + sigma1.T)
+        s2 = 0.5 * (sigma2 + sigma2.T)
+        w1, v1 = np.linalg.eigh(s1)
+        tol1 = 1e-3 * max(1.0, float(np.max(np.abs(w1))))
+        if w1.min() < -tol1:
+            raise ValueError("Imaginary component {}".format(np.sqrt(-w1.min())))
+        w2 = np.linalg.eigvalsh(s2)
+        tol2 = 1e-3 * max(1.0, float(np.max(np.abs(w2))))
+        if w2.min() < -tol2:
+            raise ValueError("Imaginary component {}".format(np.sqrt(-w2.min())))
+        s1_sqrt = (v1 * np.sqrt(np.maximum(w1, 0))) @ v1.T
+        prod = s1_sqrt @ s2 @ s1_sqrt
+        prod = 0.5 * (prod + prod.T)
+        w_prod = np.linalg.eigvalsh(prod)
+        tol_prod = 1e-3 * max(1.0, float(np.max(np.abs(w_prod))))
+        if w_prod.min() < -tol_prod:
+            raise ValueError("Imaginary component {}".format(np.sqrt(-w_prod.min())))
+        tr_covmean = np.sum(np.sqrt(np.maximum(w_prod, 0)))
+    else:
+        # Product might be almost singular
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            covmean = linalg.sqrtm(sigma1.dot(sigma2))
+        if not np.isfinite(covmean).all() or (
+            np.iscomplexobj(covmean)
+            and not np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3)
+        ):
+            msg = (
+                "fid calculation produces singular product; "
+                "adding %s to diagonal of cov estimates"
+            ) % eps
+            print(msg)
+            offset = np.eye(sigma1.shape[0]) * eps
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                covmean = linalg.sqrtm((sigma1 + offset).dot(sigma2 + offset))
 
-    # Numerical error might give slight imaginary component
-    if np.iscomplexobj(covmean):
-        if not np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3):
-            m = np.max(np.abs(covmean.imag))
-            raise ValueError("Imaginary component {}".format(m))
-        covmean = covmean.real
+        # Numerical error might give slight imaginary component
+        if np.iscomplexobj(covmean):
+            if not np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3):
+                m = np.max(np.abs(covmean.imag))
+                raise ValueError("Imaginary component {}".format(m))
+            covmean = covmean.real
 
-    tr_covmean = np.trace(covmean)
+        tr_covmean = np.trace(covmean)
 
     return diff.dot(diff) + np.trace(sigma1) + np.trace(sigma2) - 2 * tr_covmean
 

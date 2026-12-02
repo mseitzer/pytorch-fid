@@ -100,3 +100,34 @@ def test_image_types(tmp_path):
 
     for img in dataset:
         assert np.allclose(np.array(img), in_arr)
+
+
+def test_calculate_frechet_distance_ill_conditioned_covariances():
+    rng = np.random.default_rng(7)
+    x1 = rng.normal(size=(5, 32)) * 1e6
+    x2 = rng.normal(size=(5, 32)) * 1e6
+    x1[:, 16:] *= 1e-8
+    x2[:, :16] *= 1e-8
+
+    mu1 = np.mean(x1, axis=0)
+    mu2 = np.mean(x2, axis=0)
+    sigma1 = np.cov(x1, rowvar=False)
+    sigma2 = np.cov(x2, rowvar=False)
+
+    fid_value = fid_score.calculate_frechet_distance(mu1, sigma1, mu2, sigma2)
+    assert np.isfinite(fid_value)
+
+    # Known exact value for rank-1 singular PSD matrices:
+    # trace(s1)=2, trace(s2)=2, s1@s2 has eigenvalues {1, 0, 0} -> tr_sqrt=1 -> FID=2
+    s1 = np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
+    s2 = np.array([[1.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 1.0]])
+    fid_singular = fid_score.calculate_frechet_distance(
+        np.zeros(3), s1, np.zeros(3), s2
+    )
+    assert np.isclose(fid_singular, 2.0, atol=1e-4)
+
+    # Genuinely indefinite matrix still raises ValueError
+    with pytest.raises(ValueError, match="Imaginary component"):
+        fid_score.calculate_frechet_distance(
+            np.zeros(2), np.eye(2), np.zeros(2), np.diag([1.0, -1.0])
+        )
