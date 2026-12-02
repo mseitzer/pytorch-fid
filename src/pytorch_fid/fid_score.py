@@ -134,6 +134,11 @@ def get_activations(
     """
     model.eval()
 
+    if len(files) == 0:
+        raise ValueError("Input file list must not be empty")
+    if batch_size <= 0:
+        raise ValueError("batch_size must be a positive integer")
+
     if batch_size > len(files):
         print(
             (
@@ -271,6 +276,8 @@ def compute_statistics_of_path(path, model, batch_size, dims, device, num_worker
         files = sorted(
             [file for ext in IMAGE_EXTENSIONS for file in path.glob("*.{}".format(ext))]
         )
+        if not files:
+            raise RuntimeError("No image files found in {}".format(path))
         m, s = calculate_activation_statistics(
             files, model, batch_size, dims, device, num_workers
         )
