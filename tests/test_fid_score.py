@@ -100,3 +100,15 @@ def test_image_types(tmp_path):
 
     for img in dataset:
         assert np.allclose(np.array(img), in_arr)
+
+
+def test_empty_path_and_files_raise_clear_error(mocker, tmp_path, device):
+    model = mocker.MagicMock(inception.InceptionV3)()
+
+    with pytest.raises(RuntimeError, match="No image files found"):
+        fid_score.compute_statistics_of_path(
+            str(tmp_path), model, batch_size=50, dims=3, device=device, num_workers=0
+        )
+
+    with pytest.raises(ValueError, match="must not be empty"):
+        fid_score.get_activations([], model, batch_size=50, dims=3, device=device)
