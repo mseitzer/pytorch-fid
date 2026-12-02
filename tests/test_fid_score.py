@@ -100,3 +100,14 @@ def test_image_types(tmp_path):
 
     for img in dataset:
         assert np.allclose(np.array(img), in_arr)
+
+
+def test_calculate_frechet_distance_non_negative_for_identical_distributions():
+    rng = np.random.default_rng(1)
+    x = np.maximum(0, rng.normal(size=(192, 192)))
+    mu = np.mean(x, axis=0)
+    sigma = np.cov(x, rowvar=False)
+
+    fid_value = fid_score.calculate_frechet_distance(mu, sigma, mu, sigma)
+    assert fid_value >= 0.0
+    assert np.isclose(fid_value, 0.0, atol=1e-6)
