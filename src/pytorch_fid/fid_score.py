@@ -1,4 +1,4 @@
-"""Calculates the Frechet Inception Distance (FID) to evalulate GANs
+"""Calculates the Frechet Inception Distance (FID) to evaluate GANs
 
 The FID metric calculates the distance between two distributions of images.
 Typically, we have summary statistics (mean & covariance matrix) of one
@@ -6,7 +6,7 @@ of these distributions, while the 2nd distribution is given by a GAN.
 
 When run as a stand-alone program, it compares the distribution of
 images that are stored as PNG/JPEG at a specified location with a
-distribution given by summary statistics (in pickle format).
+distribution given by summary statistics (in .npz format).
 
 The FID is calculated by assuming that X_1 and X_2 are the activations of
 the pool_3 layer of the inception net for generated samples and real world
@@ -14,7 +14,7 @@ samples respectively.
 
 See --help to see further details.
 
-Code apapted from https://github.com/bioinf-jku/TTUR to use PyTorch instead
+Code adapted from https://github.com/bioinf-jku/TTUR to use PyTorch instead
 of Tensorflow
 
 Copyright 2018 Institute of Bioinformatics, JKU Linz
@@ -119,10 +119,8 @@ def get_activations(
     -- files       : List of image files paths
     -- model       : Instance of inception model
     -- batch_size  : Batch size of images for the model to process at once.
-                     Make sure that the number of samples is a multiple of
-                     the batch size, otherwise some samples are ignored. This
-                     behavior is retained to match the original FID score
-                     implementation.
+                     If the number of samples is not a multiple of the batch
+                     size, the last batch is smaller; no samples are ignored.
     -- dims        : Dimensionality of features returned by Inception
     -- device      : Device to run calculations
     -- num_workers : Number of parallel dataloader workers
